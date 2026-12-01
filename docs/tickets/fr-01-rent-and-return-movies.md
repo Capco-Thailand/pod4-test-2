@@ -2,7 +2,7 @@
 
 **Labels:** story
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#5](https://github.com/Capco-Thailand/pod4-test-2/issues/5)
 
 **Feature ID:** FR-01
 
@@ -10,7 +10,7 @@
 
 **Risk:** Medium — Renting and returning change persisted state, and concurrent requests must preserve availability.
 
-**State:** Accepted locally. Ticket/UX PR pending.
+**State:** Accepted on main. Implementation pending.
 
 ## Summary and objective
 
@@ -39,7 +39,7 @@ Includes a read-only catalog, rent and return actions, and one active rental per
 
 ## Dependencies
 
-GitHub ticket policy verification is required before opening the ticket/UX PR. Implementation also requires the merged ticket and linked Issue on main.
+Implementation starts after the ticket links to its Issue on main.
 
 ## Related subtasks
 
