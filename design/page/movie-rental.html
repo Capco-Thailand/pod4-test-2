@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Movie Rental</title>
+  <link rel="stylesheet" href="../global.css">
+  <script src="movie-rental.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell wordmark">
+      <span class="film-mark" aria-hidden="true"></span>
+      Movie Rental
+    </div>
+  </header>
+  <main class="shell">
+    <nav class="view-switch" aria-label="Rental views">
+      <a href="#catalog">Catalog</a>
+      <a href="#rentals">Active rentals</a>
+    </nav>
+    <h1 id="view-title" tabindex="-1">Movie catalog</h1>
+    <p id="feedback" role="status" aria-atomic="true"></p>
+    <p id="error" role="alert"></p>
+    <div id="movies"></div>
+    <noscript><p>Enable JavaScript to try this preview.</p></noscript>
+  </main>
+  <template id="movie-row">
+    <li class="movie">
+      <h2></h2>
+      <span class="chip"></span>
+      <button type="button"></button>
+    </li>
+  </template>
+</body>
+</html>

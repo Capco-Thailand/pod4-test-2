@@ -1,0 +1,33 @@
+:root {
+  color-scheme: light;
+  --font-sans: Inter, system-ui, sans-serif;
+
+  --brand-green: #0b6b4d;
+  --brand-teal: #10b981;
+  --brand-mint: #d1fae5;
+  --brand-amber: #fbbf24;
+  --brand-sand: #fff6d6;
+
+  --color-canvas: #f7faf8;
+  --color-surface: #ffffff;
+  --color-text: #102b23;
+  --color-text-muted: #4b6259;
+  --color-border: #dce8e1;
+  --color-control-border: #658075;
+  --color-primary: var(--brand-green);
+  --color-on-primary: var(--color-surface);
+  --color-secondary: var(--brand-mint);
+  --color-on-secondary: var(--color-text);
+  --color-focus: var(--brand-green);
+  --color-available-surface: var(--brand-mint);
+  --color-available-text: var(--brand-green);
+  --color-rented-surface: var(--brand-sand);
+  --color-rented-text: #674400;
+
+  --radius-panel: 12px;
+  --radius-control: 8px;
+  --radius-status: 999px;
+  --target-min-height: 44px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+}
