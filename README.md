@@ -1,4 +1,6 @@
-# pod4-test-2
+# Movie Rental
+
+A small English-only movie rental app planned with React, Fastify, and JSON storage. See the [MVP requirements](docs/PRD.md), [stack decision](docs/adr/0001-movie-rental-stack.md), and [UX theme](docs/UX_THEME_FOUNDATION.md).
 
 This repository uses BMad with the [POD 4 AI Foundation](https://github.com/Capco-Thailand/pod-4-ai-foundation). The Git submodule pins the shared guides and ticket workflow to a reviewed Foundation commit.
 
