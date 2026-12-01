@@ -8,7 +8,7 @@
 
 **Product context:** [Movie Rental MVP](../PRD.md)
 
-**Risk:** Medium. Renting and returning change persisted state, and concurrent requests must preserve availability.
+**Risk:** Medium — Renting and returning change persisted state, and concurrent requests must preserve availability.
 
 **State:** Accepted locally. Ticket/UX PR pending.
 
