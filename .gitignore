@@ -1,0 +1,5 @@
+_bmad/custom/*.user.toml
+.env
+.env.*
+!.env.example
+__pycache__/
