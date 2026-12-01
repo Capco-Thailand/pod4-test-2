@@ -18,4 +18,4 @@ Follow the [shared ticket creation flow](../foundation/docs/TICKETING.md#ticket-
 
 ## GitHub setup
 
-The local workflow caller is pinned to the Foundation submodule revision. Complete the [shared GitHub setup](../foundation/docs/TICKETING.md#github-setup) before publishing tickets. At bootstrap, Foundation workflow sharing is disabled and GitHub disallows repository rulesets on the current private-repository plan. Ticket publishing and auto-merge remain pending until the policy test PR passes and `main` requires its check.
+The local workflow caller is pinned to the Foundation submodule revision. Complete the [shared GitHub setup](../foundation/docs/TICKETING.md#github-setup) before publishing tickets. This public repository calls the reusable workflow from the public Foundation repository. Auto-merge and squash merging are enabled in GitHub settings. Ticket publishing and auto-merge remain pending until the policy test PR passes and `main` requires its check.
