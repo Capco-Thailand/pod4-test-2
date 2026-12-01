@@ -1,0 +1,10 @@
+name: Actions dispatch probe
+on:
+  push:
+    branches: [test/pod4-actions-dispatch]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "GitHub Actions dispatched the test branch."
