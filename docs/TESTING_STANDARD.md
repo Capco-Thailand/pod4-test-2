@@ -7,7 +7,7 @@ Follow the [shared testing standard](../foundation/docs/TESTING_STANDARD.md) for
 | API | `npm test` runs Node's test runner against Fastify over HTTP. |
 | Browser E2E | Install Chromium with `npx playwright install chromium`, then run `npm run test:e2e`. Playwright starts Vite on port 45173 and the browser tests start Fastify on port 43001. |
 | Production and source checks | Run `npm run build`, `npm run lint`, and `npm run typecheck`. |
-| Fixtures | Tests use the synthetic catalog and a temporary rental file per test. Creating a directory at `rentals.json.tmp` makes opening the temporary file for writing fail. Playwright controls HTTP response timing and can reject the recovery read. |
+| Fixtures | Tests use the synthetic catalog and a temporary rental file per test. Creating a directory at `rentals.json.lock/rentals.tmp` makes opening the temporary file for writing fail. The tests remove the blocker before closing the API so it can release ownership. Playwright controls HTTP response timing and can reject the recovery read. |
 | Evidence | Open `playwright-report/index.html` for the HTML report and screenshot attachments. Keep the complete report directory together. |
 
 ## FR-01 acceptance coverage

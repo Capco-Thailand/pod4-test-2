@@ -9,9 +9,27 @@ const defaultStateFile = fileURLToPath(new URL('./data/rentals.json', import.met
 
 /** @param {{ stateFile?: string, catalog?: import('./store.js').Movie[], logger?: boolean }} [options] */
 export async function createServer({ stateFile = defaultStateFile, catalog: movies = catalog, logger = false } = {}) {
-  const store = await openStore(stateFile);
   const app = Fastify({ logger, ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } });
+  const store = await openStore(stateFile);
+  try {
+    app.addHook('onClose', () => store.close());
+    configureRoutes(app, store, movies);
+    await app.ready();
+    return app;
+  } catch (error) {
+    await store.close().catch((cleanupError) => {
+      throw new AggregateError([error, cleanupError], 'Failed to initialize and close the rental API.');
+    });
+    throw error;
+  }
+}
 
+/**
+ * @param {import('fastify').FastifyInstance} app
+ * @param {Awaited<ReturnType<typeof openStore>>} store
+ * @param {import('./store.js').Movie[]} movies
+ */
+function configureRoutes(app, store, movies) {
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
   });
@@ -82,10 +100,39 @@ export async function createServer({ stateFile = defaultStateFile, catalog: movi
     },
   };
   app.route(returnRoute);
-  return app;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const app = await createServer({ logger: true });
-  await app.listen({ host: '127.0.0.1', port: Number(process.env.API_PORT ?? 3001) });
+  const startup = (async () => {
+    const app = await createServer({ logger: true });
+    try {
+      await app.listen({ host: '127.0.0.1', port: Number(process.env.API_PORT ?? 3001) });
+      return app;
+    } catch (error) {
+      await app.close().catch((cleanupError) => {
+        throw new AggregateError([error, cleanupError], 'Failed to listen and close the rental API.');
+      });
+      throw error;
+    }
+  })();
+
+  let stopping = false;
+  async function shutdown() {
+    if (stopping) return;
+    stopping = true;
+    try {
+      const app = await startup;
+      await app.close();
+    } catch (error) {
+      console.error(error);
+      process.exitCode = 1;
+    } finally {
+      process.off('SIGINT', shutdown);
+      process.off('SIGTERM', shutdown);
+    }
+  }
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+  await startup;
 }

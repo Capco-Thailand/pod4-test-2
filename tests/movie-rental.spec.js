@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -127,8 +127,7 @@ test('FR-01 AC-1 delayed read, retry and empty catalog are visible', async ({ pa
 });
 
 test('FR-01 AC-5 failed save and rejected recovery read block another mutation until Retry succeeds', async ({ page }, info) => {
-  const blocker = join(dataDirectory, 'rentals.json.tmp');
-  await mkdir(blocker);
+  const blocker = join(dataDirectory, 'rentals.json.lock', 'rentals.tmp');
   const release = gate();
   const releaseSave = gate();
   let reads = 0;
@@ -149,6 +148,7 @@ test('FR-01 AC-5 failed save and rejected recovery read block another mutation u
   const rent = page.getByRole('button', { name: 'Rent Harbor Lights' });
   const pending = page.getByRole('button', { name: 'Renting… Harbor Lights' });
   await rent.focus();
+  await mkdir(blocker);
   try {
     await page.keyboard.press('Enter');
     await expect(pending).toBeFocused();
@@ -161,10 +161,10 @@ test('FR-01 AC-5 failed save and rejected recovery read block another mutation u
     await info.attach('Save error while refreshing', { body: await page.screenshot(), contentType: 'image/png' });
     await page.keyboard.press('Enter');
     expect(saves).toBe(1);
-    await rm(blocker, { recursive: true });
   } finally {
     releaseSave.open();
     release.open();
+    await rmdir(blocker);
   }
   await expect(page.getByRole('alert')).toHaveText('Could not save the change. Could not load the catalog.');
   await expect(rent).toBeDisabled();
