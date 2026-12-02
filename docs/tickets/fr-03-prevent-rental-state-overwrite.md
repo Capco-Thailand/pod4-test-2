@@ -2,13 +2,13 @@
 
 **Labels:** bug
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#10](https://github.com/Capco-Thailand/pod4-test-2/issues/10)
 
 **Feature ID:** FR-03
 
 **Product context:** [Movie Rental MVP](../PRD.md)
 
-**State:** Proposed for ticket/UX review
+**State:** Accepted on main. Awaiting human plan approval.
 
 ## Bug summary
 
