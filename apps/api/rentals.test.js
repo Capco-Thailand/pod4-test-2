@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { createServer } from './server.js';
 
-/** @param {import('node:test').TestContext} t */
-async function fixture(t) {
+/** @param {import('node:test').TestContext} t @param {Parameters<typeof createServer>[0]} [initialOptions] */
+async function fixture(t, initialOptions) {
   const directory = await mkdtemp(join(tmpdir(), 'movie-rental-api-'));
   const stateFile = join(directory, 'rentals.json');
   /** @type {Awaited<ReturnType<typeof createServer>> | undefined} */
@@ -32,7 +33,7 @@ async function fixture(t) {
     return { status: response.status, body: await response.json() };
   }
 
-  await restart();
+  await restart(initialOptions);
   return {
     restart, stateFile, request,
     read: () => request('/api/state'),
@@ -46,6 +47,139 @@ async function fixture(t) {
     returnRental: (id) => request(`/api/rentals/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   };
 }
+
+test('FR-03 rejects a second Node process before listening and preserves owner writes across restart', async (t) => {
+  const catalog = [
+    { id: 'harbor', title: 'Harbor Lights' },
+    { id: 'northbound', title: 'Northbound' },
+  ];
+  const owner = await fixture(t, { catalog });
+  const first = await owner.rent('harbor');
+  assert.equal(first.status, 201);
+  const [rentalToReturn] = first.body.rentals;
+  const before = await readFile(owner.stateFile);
+  assert.deepEqual(JSON.parse(before.toString()), [{ id: rentalToReturn.id, movieId: 'harbor' }]);
+  const child = `
+    import { createServer } from ${JSON.stringify(new URL('./server.js', import.meta.url).href)};
+    const app = await createServer({ stateFile: process.argv[1], catalog: ${JSON.stringify(catalog)} });
+    try {
+      console.log(await app.listen({ host: '127.0.0.1', port: 0 }));
+    } finally {
+      await app.close();
+    }
+  `;
+  const { error, stdout, stderr } = await new Promise((done) => {
+    const args = ['--input-type=module', '--eval', child, relative(process.cwd(), owner.stateFile)];
+    execFile(process.execPath, args, { timeout: 10_000 }, (error, stdout, stderr) => {
+      done({ error, stdout, stderr });
+    });
+  });
+
+  assert.equal(error?.code, 1, `Contender output: ${stdout}\n${stderr}`);
+  assert.equal(stdout, '');
+  assert.ok(stderr.includes(await realpath(owner.stateFile)), stderr);
+  assert.match(stderr, /stop the owning API instance/i);
+  assert.deepEqual(await readFile(owner.stateFile), before);
+
+  const second = await owner.rent('northbound');
+  assert.equal(second.status, 201);
+  const remaining = { id: second.body.rentals[1].id, movieId: 'northbound' };
+  assert.deepEqual(second.body.rentals, [rentalToReturn, remaining]);
+  assert.deepEqual(JSON.parse(await readFile(owner.stateFile, 'utf8')), [rentalToReturn, remaining]);
+
+  const returned = await owner.returnRental(rentalToReturn.id);
+  assert.deepEqual(returned, { status: 200, body: { movies: catalog, rentals: [remaining] } });
+  const afterReturn = await readFile(owner.stateFile);
+  assert.deepEqual(JSON.parse(afterReturn.toString()), [remaining]);
+  await owner.restart({ catalog });
+  assert.deepEqual(await owner.read(), returned);
+  assert.deepEqual(await readFile(owner.stateFile), afterReturn);
+});
+
+test('FR-03 simultaneous starts can claim an empty store only once', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'movie-rental-api-'));
+  const stateFile = join(directory, 'new-parent', 'rentals.json');
+  /** @type {Awaited<ReturnType<typeof createServer>>[]} */
+  const apps = [];
+  t.after(async () => {
+    await Promise.all(apps.map((app) => app.close()));
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const attempts = await Promise.allSettled(
+    [stateFile, relative(process.cwd(), stateFile)].map(async (file) => {
+      const app = await createServer({ stateFile: file });
+      apps.push(app);
+      return app;
+    }),
+  );
+  assert.equal(apps.length, 1);
+  const rejected = attempts.find((attempt) => attempt.status === 'rejected');
+  assert.ok(rejected);
+  const canonicalParent = await realpath(join(directory, 'new-parent'));
+  assert.ok(rejected.reason.message.includes(join(canonicalParent, 'rentals.json')));
+  assert.match(rejected.reason.message, /stop the owning API instance/i);
+  assert.deepEqual((await apps[0].inject('/api/state')).json().rentals, []);
+});
+
+test('FR-03 separate files accept rentals independently', async (t) => {
+  const [first, second] = await Promise.all([fixture(t), fixture(t)]);
+  const [harbor, northbound] = await Promise.all([first.rent('harbor'), second.rent('northbound')]);
+  assert.equal(harbor.status, 201);
+  assert.equal(northbound.status, 201);
+  for (const [api, response, movieId] of /** @type {const} */ ([
+    [first, harbor, 'harbor'],
+    [second, northbound, 'northbound'],
+  ])) {
+    const expected = [{ id: response.body.rentals[0].id, movieId }];
+    assert.deepEqual(response.body.rentals, expected);
+    assert.deepEqual(JSON.parse(await readFile(api.stateFile, 'utf8')), expected);
+  }
+});
+
+test('FR-03 sibling stores preserve both acknowledged rentals', async (t) => {
+  const first = await fixture(t);
+  const siblingFile = first.stateFile + '.tmp';
+  const sibling = await createServer({ stateFile: siblingFile });
+  try {
+    const earlier = await sibling.inject({
+      method: 'POST', url: '/api/rentals', payload: { movieId: 'northbound' },
+    });
+    assert.equal(earlier.statusCode, 201);
+    const before = await readFile(siblingFile);
+    assert.deepEqual(JSON.parse(before.toString()), earlier.json().rentals);
+
+    const later = await first.rent('harbor');
+    assert.equal(later.status, 201);
+    assert.deepEqual(JSON.parse(await readFile(first.stateFile, 'utf8')), later.body.rentals);
+    assert.deepEqual(await readFile(siblingFile), before);
+  } finally {
+    await sibling.close();
+  }
+});
+
+test('FR-03 invalid JSON stays intact and a repaired store reopens', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'movie-rental-api-'));
+  const stateFile = join(directory, 'rentals.json');
+  /** @type {Awaited<ReturnType<typeof createServer>> | undefined} */
+  let app;
+  t.after(async () => {
+    await app?.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const invalid = '{invalid';
+  await writeFile(stateFile, invalid);
+  await assert.rejects(async () => {
+    app = await createServer({ stateFile });
+  }, SyntaxError);
+  assert.equal(await readFile(stateFile, 'utf8'), invalid);
+
+  const repaired = [{ id: 'repaired-rental', movieId: 'harbor' }];
+  await writeFile(stateFile, JSON.stringify(repaired));
+  app = await createServer({ stateFile });
+  assert.deepEqual((await app.inject('/api/state')).json().rentals, repaired);
+});
 
 test('FR-01 AC-1 reads the seeded or empty catalog', async (t) => {
   const api = await fixture(t);
@@ -161,24 +295,26 @@ test('FR-01 API rejects invalid identifiers and payloads without changing state'
   assert.deepEqual((await api.read()).body.rentals, []);
 });
 
-test('FR-01 AC-5 failed sibling write preserves last saved state and supports a later retry', async (t) => {
+test('FR-01 AC-5 failed temporary write preserves last saved state and supports a later retry', async (t) => {
   const api = await fixture(t);
   const saved = await api.rent('harbor');
   assert.equal(saved.status, 201);
   const [rental] = saved.body.rentals;
   const before = await readFile(api.stateFile, 'utf8');
-  const sibling = api.stateFile + '.tmp';
-  await mkdir(sibling);
-
-  assert.equal((await api.rent('northbound')).status, 503);
-  assert.equal((await api.returnRental(rental.id)).status, 503);
-  assert.equal(await readFile(api.stateFile, 'utf8'), before);
-  assert.deepEqual(await api.read(), { status: 200, body: saved.body });
+  const blocker = join(api.stateFile + '.lock', 'rentals.tmp');
+  await mkdir(blocker);
+  try {
+    assert.equal((await api.rent('northbound')).status, 503);
+    assert.equal((await api.returnRental(rental.id)).status, 503);
+    assert.equal(await readFile(api.stateFile, 'utf8'), before);
+    assert.deepEqual(await api.read(), { status: 200, body: saved.body });
+    assert.equal((await stat(blocker)).isDirectory(), true);
+  } finally {
+    await rmdir(blocker);
+  }
   await api.restart();
   assert.deepEqual(await api.read(), { status: 200, body: saved.body });
-  assert.equal((await stat(sibling)).isDirectory(), true);
 
-  await rm(sibling, { recursive: true });
   assert.equal((await api.returnRental(rental.id)).status, 200);
   assert.deepEqual((await api.read()).body.rentals, []);
 });

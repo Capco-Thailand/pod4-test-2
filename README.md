@@ -24,6 +24,10 @@ Open [Movie Rental on port 5173](http://127.0.0.1:5173). Vite proxies browser re
 
 Fastify saves active rentals in `apps/api/data/rentals.json`. To reset the demo, stop the API, delete that file if it exists, and start the API again. The demo starts with three synthetic titles and zero active rentals.
 
+The API claims the rental file at startup by creating the sibling directory `apps/api/data/rentals.json.lock`. This directory is reserved for the API's ownership marker and temporary saves. If startup reports that the rental file is already owned, stop the owning API instance before retrying. For a clean shutdown, press Ctrl+C in the API terminal and wait for the process to exit. The API finishes in-flight requests and pending writes before releasing ownership.
+
+After an abrupt termination, the ownership directory can remain and may contain a temporary `rentals.tmp` file. Confirm that every API instance using the rental file has stopped, then remove any `rentals.tmp` file inside the ownership directory and remove the directory itself. Restart the API to load the last committed rental state.
+
 ## Verify
 
 ```sh

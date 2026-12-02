@@ -3,16 +3,16 @@ title: 'FR-03 Prevent overlapping API starts from overwriting rental state'
 type: bugfix
 ticket: ''
 created: '2026-12-02'
-status: ready-for-dev
+status: built
 baseline_revision: '612aa23a8052b67008cea9d6a38c7757e9ddfcfc'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context: ['docs/TICKETING.md', 'docs/TESTING_STANDARD.md', 'docs/adr/0001-movie-rental-stack.md']
 warnings: [oversized]
 deferred: []
@@ -60,10 +60,10 @@ deferred: []
 
 ## Tasks & Acceptance
 
-1. [ ] `apps/api/rentals.test.js` — After recorded approval, add a focused FR-03 regression first. Start an owner with a synthetic catalog and temporary store, rent a title over HTTP, then start an independent Node process against the same file on an ephemeral port. Assert that the contender rejects with the ownership error before serving. Register teardown before making assertions and confirm the baseline fails because the contender can start.
-2. [ ] `apps/api/store.js` and `apps/api/server.js` — Add exclusive acquisition before loading the snapshot. Release on load or app initialization failure and from an awaited Fastify `onClose` hook after requests and queued writes drain. Close the app after a failed CLI bind and route normal CLI shutdown signals through `app.close()`. Rerun the first regression to green.
-3. [ ] `apps/api/rentals.test.js` — Add focused startup and HTTP scenarios for simultaneous claims, owner rent and return after rejection, clean reopen with the exact remaining rental, independent files, and retry after invalid JSON. Compare saved JSON before and after the rejected start and after successful mutations. When adding behavior beyond the first slice, capture a failing check before changing production code.
-4. [ ] `README.md` — Document the startup message, clean shutdown, and recovery after abrupt termination. Tell the operator to remove the empty ownership directory only after confirming that every API instance using that store has stopped.
+1. [x] `apps/api/rentals.test.js` — After recorded approval, add a focused FR-03 regression first. Start an owner with a synthetic catalog and temporary store, rent a title over HTTP, then start an independent Node process against the same file on an ephemeral port. Assert that the contender rejects with the ownership error before serving. Register teardown before making assertions and confirm the baseline fails because the contender can start.
+2. [x] `apps/api/store.js` and `apps/api/server.js` — Add exclusive acquisition before loading the snapshot. Release on load or app initialization failure and from an awaited Fastify `onClose` hook after requests and queued writes drain. Close the app after a failed CLI bind and route normal CLI shutdown signals through `app.close()`. Rerun the first regression to green.
+3. [x] `apps/api/rentals.test.js` — Add focused startup and HTTP scenarios for simultaneous claims, owner rent and return after rejection, clean reopen with the exact remaining rental, independent files, and retry after invalid JSON. Compare saved JSON before and after the rejected start and after successful mutations. When adding behavior beyond the first slice, capture a failing check before changing production code.
+4. [x] `README.md` — Document the startup message, clean shutdown, and recovery after abrupt termination. Tell the operator to remove the ownership directory only after confirming that every API instance using that store has stopped.
 
 **Acceptance Criteria:**
 
@@ -73,9 +73,35 @@ deferred: []
 
 ## Implementation Notes
 
+- `apps/api/store.js` canonicalizes the state path, claims an atomic sibling directory before reading, preserves the existing JSON and save queue, and releases once after queued writes settle. Temporary saves use the ownership directory so they cannot replace a sibling store's data.
+- `apps/api/server.js` awaits store close from Fastify and releases after initialization or CLI bind failures. CLI shutdown signals use the same close path.
+- `apps/api/rentals.test.js` proves exclusion in another Node process; the owner remains writable and its exact remaining rental survives reopen. The implementer observed the baseline contender listen successfully (exit 0 instead of 1); the same focused check passed after the fix.
+- `README.md` documents normal shutdown and stale-marker recovery.
+
+### Verification evidence
+
+- [Command output](../../test-results/issue-10-verification.txt), [Chromium HTML report](../../playwright-report/index.html), and [API scenarios](../../apps/api/rentals.test.js) are available in this checkout.
+- Competing starts: the focused suite passed both cross-process overlap (exit 1 before listening, actionable path-specific message, unchanged bytes) and simultaneous claim (one winner).
+- Owner lifecycle: the HTTP and disk assertions passed for rent and return after the rejection and for the exact remaining record after reopen.
+- Independent files: both HTTP rents succeeded, with each file containing its own acknowledged rental only. An added sibling-name regression reproduced data loss with the old save temporary and passed after moving that temporary into the ownership directory.
+- Failed initialization: invalid bytes survived rejection; a fresh server opened the repaired file and returned the expected rental.
+- Final `node --test --test-name-pattern=FR-03 apps/api/rentals.test.js`: 5 passed. `npm test`: 12 passed. `npm run lint`, `npm run typecheck`, `npm run build`, and `git diff --check`: passed. `npm run test:e2e`: 10 passed on Chromium.
+- Supplemental checks: bind failure releases ownership; simulated shutdown signals follow the close path; a Windows directory junction aliases the same claim; the disappearing-marker race produces the ownership error; a dangling Windows junction used as the state path rejects with `ENOENT` before claiming and remains unchanged.
+
 ## Plan Change Log
 
+- Approved-plan mode: routed directly from `ready-for-dev` to implementation. The scheduler verified human approval; preflight confirmed the baseline matches `HEAD`, `main`, and `origin/main`, the ticket is on `main`, and Issue #10 links back to it. The ticket link and frozen intent are unchanged.
+
 ## Review Triage Log
+
+### 2026-12-02 — Review pass
+- verdicts: 5 findings — high 1, medium 2, low 2, false 0, maybe-false 0
+- findings:
+  - `[high]` `[patch]` Fixed save-temporary name collided with an independently opened sibling store — reproduced data loss, moved temporary saves inside the acquired ownership directory, and verified both stored records survive.
+  - `[medium]` `[patch]` Lexically collapsing symlink-plus-dot-dot can redirect existing state on POSIX — resolve the supplied parent through the filesystem first; Windows alias checks passed, but POSIX runtime coverage is unavailable here.
+  - `[medium]` `[patch]` A lock removed between failed acquisition and inspection returned raw `EEXIST` — the vanished marker now yields the actionable ownership error; the implementer's focused race check passed.
+  - `[low]` `[patch]` Aliased Windows `TEMP` paths could cause false failures — ownership assertions now compare filesystem-canonical paths.
+  - `[low]` `[reject]` Evidence was not linked in the interim plan — a plan-only finding is not a product patch. Final handover links the command output, API scenarios, and Chromium report.
 
 ## Design Notes
 
@@ -92,6 +118,13 @@ Use an atomically created sibling directory such as `rentals.json.lock`. Create 
 
 ## Auto Run Result
 
-Status: ready-for-dev. The read-only preflight confirmed a clean detached checkout at `main` and `origin/main`, the accepted ticket on `main`, and both links to and from open Issue #10. The scheduler will write this plan. Application changes, tests, and code review are pending.
+Status: built. A rental file has one live API owner. A competing process exits before serving; clean close releases ownership after pending writes. The existing rental JSON, HTTP behavior, and single-process deployment model are unchanged.
 
-Before implementation, a human reviewer with repository write access who is distinct from the PR author must approve the full plan commit on Issue #10. Record that comment in the plan outside the frozen block and keep the approved revision in implementation branch history.
+- Files: `apps/api/store.js` handles ownership and saves; `apps/api/server.js` handles lifecycle; `apps/api/rentals.test.js` adds regressions; `tests/movie-rental.spec.js` and `docs/TESTING_STANDARD.md` update failed-save fixtures; `README.md` documents operator recovery; this plan records the handover.
+- Verification: every frozen matrix row passed. See [verification evidence](#verification-evidence) for red-to-green results and successful required checks after review patches.
+- Quick review: four patches (1 high, 2 medium, 1 low), no deferred items, and one rejected plan-only finding. See [review triage](#review-triage-log).
+- Follow-up recommended: verify direct file symlinks on a Windows host with symlink privileges and symlink-plus-dot-dot paths on POSIX. This host passed Windows junction checks but could not create file symlinks and has no POSIX runtime. Abrupt termination can leave a claim that requires operator recovery.
+- The accepted ticket and approval evidence are unchanged. Changes remain unstaged and uncommitted; PR linkage and publishing are left to the scheduler.
+
+**Plan approval:** https://github.com/Capco-Thailand/pod4-test-2/issues/10#issuecomment-7338012052
+**Plan approval event:** 37927893098
