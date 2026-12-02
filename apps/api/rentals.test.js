@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -43,7 +43,7 @@ async function fixture(t) {
       body: JSON.stringify({ movieId }),
     }),
     /** @param {string} id */
-    returnRental: (id) => request(`/api/rentals/${id}`, { method: 'DELETE' }),
+    returnRental: (id) => request(`/api/rentals/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   };
 }
 
@@ -93,6 +93,59 @@ test('FR-01 AC-3 and AC-4 persist across restart and leave a new rental open on 
   assert.deepEqual(repeated.body.rentals, [current]);
   await api.restart();
   assert.deepEqual((await api.read()).body.rentals, [current]);
+});
+
+test('FR-02 returns exact restored legacy IDs and persists the removal across restart', async (t) => {
+  const api = await fixture(t);
+  const restored = [
+    { id: 'Legacy-Rental-2', movieId: 'harbor' },
+    { id: 'X', movieId: 'northbound' },
+    { id: 'a'.repeat(100), movieId: 'weekend' },
+  ];
+  await writeFile(api.stateFile, JSON.stringify(restored));
+  await api.restart();
+  const saved = await api.read();
+  assert.deepEqual(saved.body.rentals, restored);
+
+  const returned = await api.returnRental(restored[0].id);
+  assert.equal(returned.status, 200);
+  assert.deepEqual(returned.body.rentals, restored.slice(1));
+  assert.deepEqual(await api.read(), returned);
+  await api.restart();
+  assert.deepEqual(await api.read(), returned);
+
+  const rentedAgain = await api.rent('harbor');
+  assert.equal(rentedAgain.status, 201);
+  const beforeRetry = await readFile(api.stateFile, 'utf8');
+  assert.equal((await api.returnRental(restored[0].id)).status, 400);
+  assert.equal(await readFile(api.stateFile, 'utf8'), beforeRetry);
+  assert.deepEqual((await api.read()).body, rentedAgain.body);
+
+  for (const rental of restored.slice(1)) {
+    assert.equal((await api.returnRental(rental.id)).status, 200);
+  }
+  await api.restart();
+  assert.deepEqual((await api.read()).body.rentals, rentedAgain.body.rentals.slice(-1));
+});
+
+test('FR-02 rejects malformed, unmatched, and ambiguous legacy IDs without changing saved rentals', async (t) => {
+  const api = await fixture(t);
+  const restored = [
+    { id: 'Legacy-Rental-2', movieId: 'harbor' },
+    { id: 'a_b', movieId: 'northbound' },
+    { id: 'duplicate', movieId: 'weekend' },
+    { id: 'duplicate', movieId: 'northbound' },
+  ];
+  const before = JSON.stringify(restored);
+  await writeFile(api.stateFile, before);
+  await api.restart();
+
+  for (const id of ['legacy-rental-2', 'missing', 'duplicate', 'a_b', 'a/b', 'a\n', 'é']) {
+    assert.equal((await api.returnRental(id)).status, 400, JSON.stringify(id));
+  }
+  assert.equal((await api.returnRental('a'.repeat(101))).status, 414);
+  assert.deepEqual((await api.read()).body.rentals, restored);
+  assert.equal(await readFile(api.stateFile, 'utf8'), before);
 });
 
 test('FR-01 API rejects invalid identifiers and payloads without changing state', async (t) => {
