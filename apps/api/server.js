@@ -1,0 +1,75 @@
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Fastify from 'fastify';
+import catalog from './catalog.json' with { type: 'json' };
+import { rentMovie, returnMovie } from './rental-rules.js';
+import { openStore, SaveError } from './store.js';
+
+const defaultStateFile = fileURLToPath(new URL('./data/rentals.json', import.meta.url));
+
+/** @param {{ stateFile?: string, catalog?: import('./store.js').Movie[], logger?: boolean }} [options] */
+export async function createServer({ stateFile = defaultStateFile, catalog: movies = catalog, logger = false } = {}) {
+  const store = await openStore(stateFile);
+  const app = Fastify({ logger, ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } });
+
+  app.addHook('onRequest', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+  });
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof SaveError) {
+      request.log.warn({ err: error }, 'Could not persist rentals');
+      return reply.code(503).send({ message: 'Could not save the change.' });
+    }
+    return reply.send(error);
+  });
+
+  app.get('/api/state', async () => ({ movies, rentals: store.read() }));
+
+  /** @type {import('fastify').RouteOptions<import('node:http').Server, import('node:http').IncomingMessage, import('node:http').ServerResponse, {Body: {movieId: string}}>} */
+  const rentRoute = {
+    method: 'POST',
+    url: '/api/rentals',
+    schema: {
+      body: {
+        type: 'object',
+        required: ['movieId'],
+        additionalProperties: false,
+        properties: { movieId: { type: 'string', pattern: '^[a-z0-9-]{1,100}$' } },
+      },
+    },
+    async handler(request, reply) {
+      const { movieId } = request.body;
+      if (!movies.some((movie) => movie.id === movieId)) {
+        return reply.code(404).send({ message: 'Movie not found.' });
+      }
+      const result = await store.update((current) => rentMovie(current, movieId));
+      if ('message' in result) return reply.code(result.status).send({ message: result.message });
+      return reply.code(result.status).send({ movies, rentals: result.rentals });
+    },
+  };
+  app.route(rentRoute);
+
+  /** @type {import('fastify').RouteOptions<import('node:http').Server, import('node:http').IncomingMessage, import('node:http').ServerResponse, {Params: {rentalId: string}}>} */
+  const returnRoute = {
+    method: 'DELETE',
+    url: '/api/rentals/:rentalId',
+    schema: {
+      params: {
+        type: 'object',
+        required: ['rentalId'],
+        properties: { rentalId: { type: 'string', format: 'uuid' } },
+      },
+    },
+    async handler(request, reply) {
+      const result = await store.update((current) => returnMovie(current, request.params.rentalId));
+      return reply.send({ movies, rentals: result.rentals });
+    },
+  };
+  app.route(returnRoute);
+  return app;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const app = await createServer({ logger: true });
+  await app.listen({ host: '127.0.0.1', port: Number(process.env.API_PORT ?? 3001) });
+}
