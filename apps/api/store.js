@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 /** @typedef {{ id: string, title: string }} Movie */
 /** @typedef {{ id: string, movieId: string }} Rental */
 /** @typedef {{ movies: Movie[], rentals: Rental[] }} Snapshot */
-/** @typedef {{ status: 200 | 201, rentals: Rental[] } | { status: 409, message: string }} RentalDecision */
+/** @typedef {{ status: 200 | 201, rentals: Rental[] } | { status: 400 | 409, message: string }} RentalDecision */
 
 export class SaveError extends Error {}
 

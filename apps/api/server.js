@@ -49,6 +49,8 @@ export async function createServer({ stateFile = defaultStateFile, catalog: movi
   };
   app.route(rentRoute);
 
+  const uuidRentalId = { type: 'string', format: 'uuid' };
+
   /** @type {import('fastify').RouteOptions<import('node:http').Server, import('node:http').IncomingMessage, import('node:http').ServerResponse, {Params: {rentalId: string}}>} */
   const returnRoute = {
     method: 'DELETE',
@@ -57,11 +59,25 @@ export async function createServer({ stateFile = defaultStateFile, catalog: movi
       params: {
         type: 'object',
         required: ['rentalId'],
-        properties: { rentalId: { type: 'string', format: 'uuid' } },
+        properties: {
+          rentalId: {
+            type: 'string',
+            anyOf: [uuidRentalId, { pattern: '^[A-Za-z0-9-]{1,100}$' }],
+          },
+        },
       },
     },
     async handler(request, reply) {
-      const result = await store.update((current) => returnMovie(current, request.params.rentalId));
+      const { rentalId } = request.params;
+      const isUuid = request.compileValidationSchema(uuidRentalId, 'params')(rentalId);
+      const result = await store.update((current) => {
+        const returned = returnMovie(current, rentalId);
+        if (!isUuid && current.length - returned.rentals.length !== 1) {
+          return { status: 400, message: 'Invalid rental ID.' };
+        }
+        return returned;
+      });
+      if ('message' in result) return reply.code(result.status).send({ message: result.message });
       return reply.send({ movies, rentals: result.rentals });
     },
   };
