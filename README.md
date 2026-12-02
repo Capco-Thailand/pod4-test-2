@@ -1,6 +1,43 @@
 # Movie Rental
 
-A small English-only movie rental app planned with React, Fastify, and JSON storage. See the [MVP requirements](docs/PRD.md), [stack decision](docs/adr/0001-movie-rental-stack.md), and [UX theme](docs/UX_THEME_FOUNDATION.md).
+A local movie rental app for one demo renter. Browse the catalog, rent available titles, and return them from Active rentals. See the [MVP requirements](docs/PRD.md), [stack decision](docs/adr/0001-movie-rental-stack.md), and [UX theme](docs/UX_THEME_FOUNDATION.md).
+
+## Run locally
+
+Install dependencies with Node.js 22.12 or newer.
+
+```sh
+npm ci
+```
+
+Start one API process and the web app in separate terminals.
+
+```sh
+npm run dev:api
+```
+
+```sh
+npm run dev:web
+```
+
+Open [Movie Rental on port 5173](http://127.0.0.1:5173). Vite proxies browser requests to Fastify on port 3001. To run the built web app locally, keep the API running, then run `npm run build` followed by `npm run preview` and open the URL Vite prints.
+
+Fastify saves active rentals in `apps/api/data/rentals.json`. To reset the demo, stop the API, delete that file if it exists, and start the API again. The demo starts with three synthetic titles and zero active rentals.
+
+## Verify
+
+```sh
+npx playwright install chromium
+npm test
+npm run test:e2e
+npm run build
+npm run lint
+npm run typecheck
+```
+
+Find the check scope and browser evidence in the [testing guide](docs/TESTING_STANDARD.md).
+
+## Repository setup
 
 This repository uses BMad with the [POD 4 AI Foundation](https://github.com/Capco-Thailand/pod-4-ai-foundation). The Git submodule pins the shared guides and ticket workflow to a reviewed Foundation commit.
 
