@@ -2,7 +2,7 @@
 
 **Labels:** story
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#17](https://github.com/Capco-Thailand/pod4-test-2/issues/17)
 
 **Feature ID:** FR-04
 
@@ -12,7 +12,7 @@
 
 **Risk:** Medium - A false pass can hide a broken rental flow until the demo.
 
-**State:** Pending requirements review
+**State:** Accepted on main.
 
 ## Summary and objective
 

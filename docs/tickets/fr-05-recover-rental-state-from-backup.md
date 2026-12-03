@@ -2,7 +2,7 @@
 
 **Labels:** story
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#18](https://github.com/Capco-Thailand/pod4-test-2/issues/18)
 
 **Feature ID:** FR-05
 
@@ -12,7 +12,7 @@
 
 **Risk:** High - An incorrect restore can overwrite all saved rentals for the demo.
 
-**State:** Pending requirements review
+**State:** Accepted on main.
 
 ## Summary and objective
 
