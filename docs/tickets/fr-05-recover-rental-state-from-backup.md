@@ -10,7 +10,7 @@
 
 **Priority:** High
 
-**Risk:** High. An incorrect restore can overwrite all saved rentals for the demo.
+**Risk:** High - An incorrect restore can overwrite all saved rentals for the demo.
 
 **State:** Pending requirements review
 

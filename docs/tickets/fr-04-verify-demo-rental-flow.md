@@ -10,7 +10,7 @@
 
 **Priority:** Medium
 
-**Risk:** Medium. A false pass can hide a broken rental flow until the demo.
+**Risk:** Medium - A false pass can hide a broken rental flow until the demo.
 
 **State:** Pending requirements review
 
